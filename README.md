@@ -85,8 +85,14 @@ python -m unittest discover -s tests -v
 # 3. Isolated Qwen LLM test (from project root)
 python -m unittest local_llm/test_local_llm_isolated.py -v
 
-# 4. Internal offline evaluation
-python backend/evaluate.py
+# 4. Internal offline evaluation & regression benchmark
+python FULL_CODE\backend\evaluate.py
+
+# 5. Generate H5 submission artifacts (H5_answers.jsonl, H5_visit_list.csv, H5_footprint.json)
+python FULL_CODE\backend\generate_h5_submission.py --no-full-code --out submission
+
+# 6. Evaluate generated submission against questions_test.csv
+python FULL_CODE\backend\evaluate.py --questions-csv submission\H5_Frontline_Health_Worker_Companion\data\questions_test.csv --answers-jsonl submission\H5_answers.jsonl
 ```
 
 ---
