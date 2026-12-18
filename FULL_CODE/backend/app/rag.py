@@ -277,15 +277,24 @@ _STOPWORDS = {
 def _default_protocols_path() -> Path:
     """Resolve the official HC05 9-document markdown protocols directory if present."""
     backend_dir = Path(__file__).resolve().parent.parent
-    h5_dir = (
+    for cand in (
         backend_dir.parent
         / "H5_Frontline_Health_Worker_Companion"
         / "H5_Frontline_Health_Worker_Companion"
         / "data"
-        / "protocols"
-    )
-    if h5_dir.is_dir() and any(h5_dir.glob("*.md")):
-        return h5_dir
+        / "protocols",
+        backend_dir.parent.parent
+        / "submission"
+        / "H5_Frontline_Health_Worker_Companion"
+        / "data"
+        / "protocols",
+        backend_dir.parent.parent
+        / "H5_Frontline_Health_Worker_Companion"
+        / "data"
+        / "protocols",
+    ):
+        if cand.is_dir() and any(cand.glob("*.md")):
+            return cand
     return backend_dir / "protocols" / "protocols.json"
 
 
