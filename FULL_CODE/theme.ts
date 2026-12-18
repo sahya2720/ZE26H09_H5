@@ -1,15 +1,17 @@
 export const palette = {
-  primary: '#4F46E5',
-  primaryDark: '#3730A3',
-  background: '#F8FAFC',
+  primary: '#17243A',
+  primaryDark: '#101A2B',
+  background: '#F7F5EF',
   surface: '#FFFFFF',
-  border: '#E2E8F0',
-  textPrimary: '#0F172A',
-  textSecondary: '#334155',
-  textTertiary: '#64748B',
-  error: '#DC2626',
-  warning: '#B45309',
-  success: '#4338CA',
+  accent: '#91A68A',
+  accentSecondary: '#B9ACD5',
+  border: '#E7E5DF',
+  textPrimary: '#17243A',
+  textSecondary: '#697386',
+  textTertiary: '#8A92A0',
+  error: '#C65B55',
+  warning: '#C28A42',
+  success: '#527A59',
 };
 
 export const spacing = {
@@ -21,17 +23,17 @@ export const spacing = {
 };
 
 export const radius = {
-  sm: 10,
-  md: 16,
-  lg: 24,
+  sm: 6,
+  md: 10,
+  lg: 14,
 };
 
 export const shadow = {
   card: {
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowColor: '#101A2B',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
 };

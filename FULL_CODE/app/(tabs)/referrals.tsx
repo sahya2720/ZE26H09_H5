@@ -12,6 +12,11 @@ import {
 import { CHANDRAPURI_VILLAGES } from '@/data/households';
 import { t } from '@/data/i18n';
 import { CHANDRAPURI_FACILITIES } from '@/data/protocols';
+import {
+  createReferralShareLink,
+  revokeReferralShareLink,
+  type ReferralShareInfo,
+} from '@/services/api';
 import { scopeReferralsForWorker } from '@/services/sessionPersistence';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
@@ -30,6 +35,7 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Modal,
   Platform,
   ScrollView,
@@ -108,6 +114,10 @@ export default function ReferralsScreen() {
 
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Pending');
   const [summaryFor, setSummaryFor] = useState<string | null>(null);
+  const [shareInfo, setShareInfo] = useState<ReferralShareInfo | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyNote, setCopyNote] = useState<string | null>(null);
 
@@ -192,6 +202,105 @@ export default function ReferralsScreen() {
   }, [activeAsha.villages]);
 
   const current = referrals.find((r) => r.id === summaryFor);
+
+  useEffect(() => {
+    if (!summaryFor) {
+      setShareInfo(null);
+      setShareError(null);
+      setShareFeedback(null);
+      return;
+    }
+    let cancelled = false;
+    setShareLoading(true);
+    setShareError(null);
+    setShareFeedback(null);
+    void createReferralShareLink(summaryFor).then((info) => {
+      if (cancelled) return;
+      setShareLoading(false);
+      if (info) {
+        setShareInfo(info);
+      } else {
+        setShareError('Unable to generate QR link. Check backend connection.');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [summaryFor]);
+
+  const handleDownloadQr = () => {
+    if (!shareInfo?.qr_png_base64 || !current) return;
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const a = document.createElement('a');
+      a.href = shareInfo.qr_png_base64;
+      a.download = `referral-${current.id}-qr.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setShareFeedback('QR PNG downloaded.');
+    } else {
+      setShareFeedback('QR download is available on web.');
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!shareInfo?.share_url) return;
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(shareInfo.share_url);
+        setShareFeedback('Report link copied to clipboard.');
+      } else {
+        setShareFeedback(shareInfo.share_url);
+      }
+    } catch {
+      setShareFeedback('Could not copy link.');
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!shareInfo?.share_url || !current) return;
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Referral Summary (${current.id})`,
+          text: `Referral report for ${current.patientName}`,
+          url: shareInfo.share_url,
+        });
+        setShareFeedback('Shared report link.');
+        return;
+      } catch {
+        // fallback to copy
+      }
+    }
+    await handleCopyShareLink();
+  };
+
+  const handleRevokeShare = async () => {
+    if (!current) return;
+    setShareLoading(true);
+    const ok = await revokeReferralShareLink(current.id);
+    setShareLoading(false);
+    if (ok) {
+      setShareInfo((prev) => (prev ? { ...prev, active: false } : null));
+      setShareFeedback('Sharing link revoked.');
+    } else {
+      setShareError('Failed to revoke sharing link.');
+    }
+  };
+
+  const handleRegenerateShare = async () => {
+    if (!current) return;
+    setShareLoading(true);
+    setShareError(null);
+    const info = await createReferralShareLink(current.id, true);
+    setShareLoading(false);
+    if (info) {
+      setShareInfo(info);
+      setShareFeedback('New QR code generated.');
+    } else {
+      setShareError('Failed to regenerate QR code.');
+    }
+  };
   const summaryText = current ? buildSummary(current) : '';
 
   const openCreateModal = () => {
@@ -298,8 +407,9 @@ export default function ReferralsScreen() {
       )}
 
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
         {filtered.map((r) => (
-          <Card key={r.id} style={{ marginBottom: spacing.sm }}>
+          <Card key={r.id} style={{ flexBasis: '48%', flexGrow: 1, minWidth: 280 }}>
             <View style={styles.topRow}>
               <View style={styles.idBadge}>
                 <Text style={styles.idText}>{r.id}</Text>
@@ -350,9 +460,9 @@ export default function ReferralsScreen() {
                 />
               )}
             </View>
-            <View style={styles.actionRow}>
+            <View style={[styles.actionRow, { justifyContent: 'flex-start' }]}>
               <TouchableOpacity
-                style={[styles.summaryBtn, { flex: 1 }]}
+                style={styles.summaryBtn}
                 onPress={() => {
                   setSummaryFor(r.id);
                   setCopied(false);
@@ -378,6 +488,7 @@ export default function ReferralsScreen() {
             </View>
           </Card>
         ))}
+        </View>
 
         {filtered.length === 0 && (
           <View style={{ alignItems: 'center', paddingBottom: spacing.md }}>
@@ -416,8 +527,57 @@ export default function ReferralsScreen() {
               ) : null}
             </View>
             <View style={styles.qrPlaceholder}>
-              <QrCode size={64} color={palette.primary} strokeWidth={1.5} />
-              <Text style={styles.qrText}>Facility handover preview (ID: {current?.id})</Text>
+              {shareLoading ? (
+                <Text style={styles.qrText}>Generating secure QR code...</Text>
+              ) : shareError ? (
+                <Text style={[styles.qrText, { color: palette.error }]}>{shareError}</Text>
+              ) : shareInfo ? (
+                <>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontFamily: 'Inter-SemiBold',
+                      color: shareInfo.active ? palette.success : palette.error,
+                      marginBottom: 6,
+                    }}
+                  >
+                    {shareInfo.active ? '● Sharing Active' : '● Link Revoked'}
+                  </Text>
+                  {shareInfo.active ? (
+                    <>
+                      <Image
+                        source={{ uri: shareInfo.qr_png_base64 }}
+                        style={{ width: 156, height: 156, borderRadius: 6 }}
+                        resizeMode="contain"
+                      />
+                      <Text style={styles.qrText}>Scan to view this referral report.</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginTop: 8 }}>
+                        <TouchableOpacity style={styles.copyBtn} onPress={handleDownloadQr} activeOpacity={0.85}>
+                          <Text style={styles.copyBtnText}>Download QR Code</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.copyBtn} onPress={() => void handleCopyShareLink()} activeOpacity={0.85}>
+                          <Text style={styles.copyBtnText}>Copy Report Link</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.copyBtn} onPress={() => void handleNativeShare()} activeOpacity={0.85}>
+                          <Text style={styles.copyBtnText}>Share Report</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.copyBtn, { borderColor: palette.error }]}
+                          onPress={() => void handleRevokeShare()}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={[styles.copyBtnText, { color: palette.error }]}>Revoke</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : (
+                    <TouchableOpacity style={[styles.copyBtn, { marginTop: 6 }]} onPress={() => void handleRegenerateShare()} activeOpacity={0.85}>
+                      <Text style={styles.copyBtnText}>Regenerate QR Code</Text>
+                    </TouchableOpacity>
+                  )}
+                  {shareFeedback ? <Text style={[styles.copyNote, { marginTop: 6 }]}>{shareFeedback}</Text> : null}
+                </>
+              ) : null}
             </View>
             <View style={styles.modalActions}>
               <TouchableOpacity

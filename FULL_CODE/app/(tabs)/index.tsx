@@ -159,130 +159,116 @@ export default function HomeScreen() {
 
       <BackendStatusBanner />
 
-      <View style={styles.statsGrid}>
-        <TouchableOpacity
-          style={[styles.statTouch, isTabletOrWide && styles.statTouchWide]}
-          activeOpacity={0.85}
-          onPress={() => router.push('/(tabs)/households')}
-        >
-          <StatCard
-            value={totalHouseholds}
-            label={t('householdsMapped', language)}
-            tone="green"
-            icon={<Home size={18} color={palette.primary} strokeWidth={2} />}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.statTouch, isTabletOrWide && styles.statTouchWide]}
-          activeOpacity={0.85}
-          onPress={() => router.push('/(tabs)/visits')}
-        >
-          <StatCard
-            value={`${completedToday}/${scopedVisits.length}`}
-            label={t('visitsDoneToday', language)}
-            tone="teal"
-            icon={<ClipboardList size={18} color="#6D28D9" strokeWidth={2} />}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.statTouch, isTabletOrWide && styles.statTouchWide]}
-          activeOpacity={0.85}
-          onPress={() => router.push('/(tabs)/referrals')}
-        >
-          <StatCard
-            value={openReferrals}
-            label={t('openReferrals', language)}
-            tone="amber"
-            icon={<RefreshCw size={18} color="#B45309" strokeWidth={2} />}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.statTouch, isTabletOrWide && styles.statTouchWide]}
-          activeOpacity={0.85}
-          onPress={() => router.push('/(tabs)/households')}
-        >
-          <StatCard
-            value={highRisk}
-            label={t('highRiskCases', language)}
-            tone="red"
-            icon={<HeartPulse size={18} color="#DC2626" strokeWidth={2} />}
-          />
-        </TouchableOpacity>
+      <View
+        style={{
+          marginHorizontal: spacing.lg,
+          backgroundColor: palette.surface,
+          borderRadius: radius.md,
+          borderWidth: 1,
+          borderColor: palette.border,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+        }}
+      >
+        {[
+          {
+            value: totalHouseholds,
+            label: t('householdsMapped', language),
+            color: palette.primary,
+            onPress: () => router.push('/(tabs)/households'),
+          },
+          {
+            value: `${completedToday}/${scopedVisits.length}`,
+            label: t('visitsDoneToday', language),
+            color: palette.success,
+            onPress: () => router.push('/(tabs)/visits'),
+          },
+          {
+            value: openReferrals,
+            label: t('openReferrals', language),
+            color: palette.warning,
+            onPress: () => router.push('/(tabs)/referrals'),
+          },
+          {
+            value: highRisk,
+            label: t('highRiskCases', language),
+            color: palette.error,
+            onPress: () => router.push('/(tabs)/households'),
+          },
+        ].map((m, idx) => (
+          <TouchableOpacity
+            key={m.label}
+            activeOpacity={0.8}
+            onPress={m.onPress}
+            style={{
+              flexGrow: 1,
+              flexBasis: isTabletOrWide ? '24%' : '48%',
+              paddingVertical: spacing.md,
+              paddingHorizontal: spacing.md,
+              borderRightWidth: isTabletOrWide && idx < 3 ? 1 : 0,
+              borderBottomWidth: !isTabletOrWide && idx < 2 ? 1 : 0,
+              borderColor: palette.border,
+            }}
+          >
+            <Text style={{ fontSize: 26, fontFamily: 'Inter-Bold', color: m.color }}>
+              {m.value}
+            </Text>
+            <Text style={{ fontSize: 12, fontFamily: 'Inter-Medium', color: palette.textSecondary, marginTop: 2 }}>
+              {m.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
-
-      <TouchableOpacity
-        style={styles.triageStripWrap}
-        activeOpacity={0.85}
-        onPress={() => router.push('/(tabs)/visits')}
-      >
-        <Card style={styles.triageStrip}>
-          <View style={styles.triageHeader}>
-            <Text style={styles.triageTitle}>VIS Schedule Triage</Text>
-            <View style={styles.triageLink}>
-              <Text style={styles.triageLinkText}>Open planner</Text>
-              <ChevronRight size={14} color={palette.primary} />
-            </View>
-          </View>
-          <View style={styles.triagePills}>
-            <View style={[styles.triagePill, { backgroundColor: visSummary.overdue > 0 ? '#FEE2E2' : '#F1F5F9' }]}>
-              <Text style={[styles.triageNum, { color: visSummary.overdue > 0 ? '#B91C1C' : palette.textSecondary }]}>
-                {visSummary.overdue}
-              </Text>
-              <Text style={styles.triageLabel}>Overdue</Text>
-            </View>
-            <View style={[styles.triagePill, { backgroundColor: '#FEF3C7' }]}>
-              <Text style={[styles.triageNum, { color: '#B45309' }]}>{visSummary.dueToday}</Text>
-              <Text style={styles.triageLabel}>Due Today</Text>
-            </View>
-            <View style={[styles.triagePill, { backgroundColor: '#EEF2FF' }]}>
-              <Text style={[styles.triageNum, { color: '#4338CA' }]}>{visSummary.dueWeek}</Text>
-              <Text style={styles.triageLabel}>This Week</Text>
-            </View>
-            <View style={[styles.triagePill, { backgroundColor: visSummary.p1Pending > 0 ? '#FEE2E2' : '#EEF2FF' }]}>
-              <Text style={[styles.triageNum, { color: visSummary.p1Pending > 0 ? '#DC2626' : palette.primary }]}>
-                {visSummary.p1Pending}
-              </Text>
-              <Text style={styles.triageLabel}>P1 High</Text>
-            </View>
-          </View>
-        </Card>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={{ marginTop: spacing.sm }}
-        activeOpacity={0.85}
-        onPress={() => router.push('/(tabs)/paper-import')}
-      >
-        <Card style={{ padding: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: '700', color: palette.primary }}>
-              Import Paper Record (Online OCR)
-            </Text>
-            <Text style={{ fontSize: 12, color: palette.textSecondary, marginTop: 2 }}>
-              Photograph handwritten visit notes, review matches, and confirm updates
-            </Text>
-          </View>
-          <ChevronRight size={18} color={palette.primary} />
-        </Card>
-      </TouchableOpacity>
 
       <View style={styles.sectionWrap}>
         <SectionTitle>{t('quickActions', language)}</SectionTitle>
       </View>
-      <View style={styles.actionsGrid}>
-        {quickActions.map((a) => (
-          <TouchableOpacity
-            key={a.label}
-            style={[styles.actionTouch, isTabletOrWide && styles.actionTouchWide]}
-            onPress={() => router.push(a.href)}
-            activeOpacity={0.85}
-          >
-            <Card style={styles.actionCard}>
-              <View style={[styles.actionIcon, { backgroundColor: a.bg }]}>{a.icon}</View>
-              <Text style={styles.actionLabel}>{a.label}</Text>
-            </Card>
-          </TouchableOpacity>
-        ))}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: spacing.md,
+          paddingHorizontal: spacing.lg,
+        }}
+      >
+        {quickActions.map((a, idx) => {
+          const isPrimary = idx === 0;
+          const emojis = ['💬', '🏠', '📅', '🚨'];
+          return (
+            <TouchableOpacity
+              key={a.label}
+              onPress={() => router.push(a.href)}
+              activeOpacity={0.85}
+              style={{
+                width: 152,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                paddingVertical: 12,
+                paddingHorizontal: 12,
+                borderRadius: radius.sm,
+                backgroundColor: isPrimary ? palette.primary : palette.surface,
+                borderWidth: 1,
+                borderColor: isPrimary ? palette.primary : palette.border,
+              }}
+            >
+              <Text style={{ fontSize: 20 }}>{emojis[idx] ?? '✨'}</Text>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 13,
+                  fontFamily: 'Inter-SemiBold',
+                  color: isPrimary ? '#FFFFFF' : palette.primary,
+                  textAlign: 'center',
+                }}
+              >
+                {a.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       <View style={styles.sectionHeaderRow}>
@@ -423,8 +409,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    marginTop: -18,
-    marginBottom: spacing.sm,
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
     gap: spacing.xs,
   },
   scopeRow: {
@@ -446,7 +432,7 @@ const styles = StyleSheet.create({
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.md,
     paddingHorizontal: spacing.lg,
   },
   statTouch: {

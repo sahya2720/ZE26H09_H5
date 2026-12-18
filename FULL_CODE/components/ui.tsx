@@ -26,15 +26,15 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const priorityColors: Record<string, string> = {
-  high: '#DC2626',
-  medium: '#B45309',
-  low: '#4338CA',
+  high: '#C65B55',
+  medium: '#C28A42',
+  low: '#527A59',
 };
 
 const priorityBg: Record<string, string> = {
-  high: '#FEE2E2',
-  medium: '#FEF3C7',
-  low: '#EEF2FF',
+  high: '#F9ECEB',
+  medium: '#FBF3E8',
+  low: '#EDF3EE',
 };
 
 export function PriorityBadge({ priority }: { priority: string }) {
@@ -74,7 +74,7 @@ export function Chip({
         active
           ? tone === 'red'
             ? { backgroundColor: palette.error, borderColor: palette.error }
-            : { backgroundColor: '#EEF2FF', borderColor: '#6366F1' }
+            : { backgroundColor: '#EDF3EE', borderColor: palette.accent }
           : { backgroundColor: palette.surface },
       ]}
       activeOpacity={0.8}
@@ -289,20 +289,28 @@ export function ScreenHeader({
   danger?: boolean;
 }) {
   return (
-    <LinearGradient
-      colors={danger ? ['#DC2626', '#991B1B'] : ['#4F46E5', '#3730A3']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.header}
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: danger ? '#F9ECEB' : 'transparent',
+          borderBottomWidth: 1,
+          borderBottomColor: danger ? '#E8C5C2' : palette.border,
+        },
+      ]}
     >
       <View style={styles.headerRow}>
-        <View style={styles.headerIcon}>{icon}</View>
+        <View style={[styles.headerIcon, !danger && { backgroundColor: palette.primary }]}>{icon}</View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>{title}</Text>
-          {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+          <Text style={[styles.headerTitle, { color: danger ? palette.error : palette.primary }]}>{title}</Text>
+          {subtitle ? (
+            <Text style={[styles.headerSubtitle, { color: danger ? palette.error : palette.textSecondary }]}>
+              {subtitle}
+            </Text>
+          ) : null}
         </View>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 

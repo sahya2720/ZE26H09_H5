@@ -10,6 +10,7 @@ import {
   Bot,
   Calendar,
   ClipboardCheck,
+  FileUp,
   House,
   RefreshCw,
   Siren,
@@ -70,6 +71,13 @@ export default function TabLayout() {
       href: '/(tabs)/referrals' as const,
       Icon: ClipboardCheck,
       badge: openReferralsCount,
+    },
+    {
+      name: 'paper-import',
+      label: 'Import Paper Report',
+      href: '/(tabs)/paper-import' as const,
+      Icon: FileUp,
+      badge: 0,
     },
     { name: 'profile', label: t('profile', language), href: '/(tabs)/profile' as const, Icon: User, badge: 0 },
   ];
@@ -289,7 +297,7 @@ const styles = StyleSheet.create({
   },
   sidebar: {
     width: 256,
-    backgroundColor: palette.surface,
+    backgroundColor: '#FFFFFF',
     borderRightWidth: 1,
     borderRightColor: palette.border,
     paddingHorizontal: spacing.md,
@@ -304,20 +312,20 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 17,
     fontFamily: 'Inter-Bold',
-    color: palette.primaryDark,
+    color: '#17243A',
   },
   brandSub: {
     fontSize: 11,
     fontFamily: 'Inter-Medium',
-    color: palette.textTertiary,
+    color: palette.textSecondary,
     marginTop: 2,
   },
   workerCard: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F7F5EF',
     borderRadius: radius.md,
     padding: spacing.sm,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: palette.border,
     marginBottom: spacing.sm,
   },
   workerTop: {
@@ -328,7 +336,7 @@ const styles = StyleSheet.create({
   workerName: {
     fontSize: 13,
     fontFamily: 'Inter-SemiBold',
-    color: palette.textPrimary,
+    color: '#17243A',
   },
   workerMeta: {
     fontSize: 11,
@@ -435,14 +443,12 @@ const styles = StyleSheet.create({
   },
   contentFrame: {
     flex: 1,
+    minWidth: 0,
     width: '100%',
+    backgroundColor: palette.background,
   },
   contentFrameWide: {
-    maxWidth: 1080,
     backgroundColor: palette.background,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: palette.border,
   },
   floatingBotBtn: {
     position: 'absolute',

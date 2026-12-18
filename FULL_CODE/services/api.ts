@@ -196,6 +196,43 @@ export async function syncReferralToBackend(
   }
 }
 
+export interface ReferralShareInfo {
+  referral_id: string;
+  share_url: string;
+  qr_png_base64: string;
+  active: boolean;
+  created_at: string;
+  expires_at: string;
+}
+
+export async function createReferralShareLink(
+  referralId: string,
+  regenerate = false
+): Promise<ReferralShareInfo | null> {
+  try {
+    const qs = regenerate ? '?regenerate=true' : '';
+    const data = await fetchWithTimeout<ReferralShareInfo>(
+      `${API_BASE_URL}/api/referrals/${encodeURIComponent(referralId)}/share${qs}`,
+      { method: 'POST' }
+    );
+    return data && data.share_url && data.qr_png_base64 ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function revokeReferralShareLink(referralId: string): Promise<boolean> {
+  try {
+    const data = await fetchWithTimeout<{ revoked?: boolean }>(
+      `${API_BASE_URL}/api/referrals/${encodeURIComponent(referralId)}/revoke`,
+      { method: 'POST' }
+    );
+    return Boolean(data?.revoked);
+  } catch {
+    return false;
+  }
+}
+
 export async function flushQueuedReferrals(): Promise<{ flushedCount: number; total?: number } | null> {
   try {
     const data = await fetchWithTimeout<{ flushedCount?: unknown; total?: unknown }>(

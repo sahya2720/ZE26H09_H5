@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import html
+import os
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from app.escalation import check_escalation
@@ -293,6 +295,92 @@ def create_referral(req: ReferralCreate) -> Dict[str, Any]:
 @app.post("/api/referrals/sync")
 def sync_referrals() -> Dict[str, Any]:
     return referral_store.flush_queued()
+
+
+@app.post("/api/referrals/{referral_id}/share")
+def create_referral_share(
+    referral_id: str,
+    request: Request,
+    regenerate: bool = Query(default=False),
+) -> Dict[str, Any]:
+    base_url = os.environ.get("PUBLIC_APP_URL", "").strip() or str(request.base_url).rstrip("/")
+    try:
+        return referral_store.create_or_get_share_link(
+            referral_id=referral_id,
+            base_url=base_url,
+            force_regenerate=regenerate,
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Referral not found")
+
+
+@app.post("/api/referrals/{referral_id}/revoke")
+def revoke_referral_share(referral_id: str) -> Dict[str, Any]:
+    if referral_store.get_referral(referral_id) is None:
+        raise HTTPException(status_code=404, detail="Referral not found")
+    return referral_store.revoke_share_links(referral_id)
+
+
+@app.get("/api/shared-report/{token}")
+def get_shared_report_json(token: str) -> Dict[str, Any]:
+    res = referral_store.resolve_share_token(token)
+    if not res.get("valid"):
+        reason = res.get("reason", "invalid")
+        status_code = 410 if reason in ("revoked", "expired") else 404
+        raise HTTPException(status_code=status_code, detail=f"Share link is {reason}")
+    return res
+
+
+@app.get("/shared-report/{token}", response_class=HTMLResponse)
+def view_shared_report(token: str) -> HTMLResponse:
+    res = referral_store.resolve_share_token(token)
+    if not res.get("valid"):
+        reason = res.get("reason", "invalid")
+        msg = {
+            "revoked": "This referral sharing link has been revoked by the health worker.",
+            "expired": "This referral sharing link has expired.",
+            "not_found": "The associated referral record could not be found.",
+        }.get(reason, "This referral sharing link is invalid.")
+        err_html = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Referral Report Unavailable</title>
+<style>body{{font-family:Inter,system-ui,sans-serif;background:#F7F5EF;color:#17243A;margin:0;padding:24px;display:flex;justify-content:center;align-items:center;min-height:100vh}}
+.card{{background:#fff;border:1px solid #E7E5DF;border-radius:10px;padding:28px;max-width:460px;width:100%;text-align:center}}
+h1{{font-size:20px;margin:0 0 10px;color:#C65B55}}p{{color:#697386;font-size:14px;line-height:1.5;margin:0}}</style>
+</head><body><div class="card"><h1>Report Unavailable</h1><p>{html.escape(msg)}</p></div></body></html>"""
+        return HTMLResponse(content=err_html, status_code=410 if reason in ("revoked", "expired") else 404, headers={"Cache-Control": "no-store"})
+
+    r = res["referral"]
+    esc = html.escape
+    age_str = f", {esc(str(r.get('age')))}y" if r.get("age") else ""
+    body_html = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Referral Summary — {esc(str(r.get('id', '')))}</title>
+<style>
+body{{font-family:Inter,system-ui,-apple-system,sans-serif;background:#F7F5EF;color:#17243A;margin:0;padding:20px}}
+.doc{{background:#fff;border:1px solid #E7E5DF;border-radius:10px;max-width:640px;margin:0 auto;padding:24px}}
+.top{{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #E7E5DF;padding-bottom:14px;margin-bottom:16px}}
+.badge{{background:#F0ECF6;color:#17243A;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px}}
+h1{{font-size:20px;margin:0}} .sub{{color:#697386;font-size:12px;margin-top:4px}}
+.row{{margin-bottom:12px}} .lbl{{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#697386;margin-bottom:2px}}
+.val{{font-size:15px;color:#17243A;line-height:1.45}}
+.btn{{margin-top:18px;background:#17243A;color:#fff;border:none;border-radius:6px;padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer}}
+@media print{{.btn{{display:none}} body{{background:#fff;padding:0}} .doc{{border:none}}}}
+</style></head><body>
+<div class="doc">
+  <div class="top">
+    <div><h1>Referral Summary</h1><div class="sub">Swasthya Saathi · ID: {esc(str(r.get('id', '')))}</div></div>
+    <span class="badge">{esc(str(r.get('priority', 'high')).upper())}</span>
+  </div>
+  <div class="row"><div class="lbl">Patient</div><div class="val">{esc(str(r.get('patientName', '')))}{age_str}</div></div>
+  <div class="row"><div class="lbl">Reason for Referral</div><div class="val">{esc(str(r.get('reason', '')))}</div></div>
+  <div class="row"><div class="lbl">Destination Facility</div><div class="val">{esc(str(r.get('destination', '')))}</div></div>
+  <div class="row"><div class="lbl">Category &amp; Village</div><div class="val">{esc(str(r.get('category', '')))} · {esc(str(r.get('village', '')))}</div></div>
+  <div class="row"><div class="lbl">Date &amp; Status</div><div class="val">{esc(str(r.get('createdAt', '')))} · {esc(str(r.get('status', 'pending')).upper())}</div></div>
+  {f'<div class="row"><div class="lbl">Notes</div><div class="val">{esc(str(r.get("notes", "")))}</div></div>' if r.get("notes") else ''}
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div></body></html>"""
+    return HTMLResponse(content=body_html, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/metrics")
