@@ -2,10 +2,151 @@
 
 **Team ID:** `ZE26H09`
 
-Swasthya Saathi is an offline-first protocol assistant and daily visit-planning companion built for ASHAs and ANMs serving the fictional Chandrapuri Block (5 ASHAs, 500 households, 2,234 members), alongside demo views for Public/Patients and Government Authorities.
+> **Synthetic Data & Clinical Disclaimer:** All household records, worker IDs, and simplified clinical protocols come from the synthetic HC05 hackathon pack and are **not** for clinical use. This system is clinician-assisting only, with deterministic danger-sign escalation and Medical Officer / ANM redirection.
 
-## Submission Structure (`ZE26H09_H5`)
+---
 
+## 1. Project Overview
+**Swasthya Saathi** is an offline-first clinical protocol assistant and daily visit-planning companion built for **ASHA workers** and **ANMs** serving the fictional **Chandrapuri Block** (6 villages: *Amrapur, Belwadi Tola, Kesarganj, Dhanpura, Navagaon Khurd, Sitapahari*; 5 ASHAs; 500 households; 2,234 members).
+
+- **Problem Solved:** Frontline health workers in low-connectivity rural areas (patchy 2G or zero signal) need fast, accurate answers from 9 GoI-adapted clinical protocols and a prioritized daily household visit list without relying on cloud connectivity or hallucination-prone LLMs.
+- **Target Users:**
+  - **ASHA Worker (Primary):** Clinical protocol Q&A, danger-sign escalation, 500-household & 2,234-member register, `VIS-1..6` daily visit planner, referrals, offline/online voice, and online paper-record OCR import.
+  - **Public / Patient (Frontend Demo):** Citizen-facing notifications, health-kit status, emergency reporting, and kit-receipt updates (mock data).
+  - **Government Authority / Admin (Frontend Demo):** Block-level pregnancy/nutrition kit monitoring and region-specific ASHA directives (mock data).
+
+---
+
+## 2. Features
+- **Deterministic 3-Stage Clinical Pipeline (`/api/ask` & on-device `localOfflineAsk`):**
+  1. **Danger-Sign Escalation (`ESC-1..6`):** Runs *before* guardrails or retrieval; triggers immediate `108/102/SNCU/NRC` referral.
+  2. **Out-of-Scope Guardrails (`SCP-1.2`):** Refuses unsupported drug dosing, lab/imaging interpretation, PC-PNDT, and admin queries with MO/ANM redirect.
+  3. **BM25 Protocol Retrieval:** Grounds answers (`<= 400` chars, max `2` leaf section IDs) across all **9 official H5 documents / 107 leaf sections**.
+- **Daily Visit List (`VIS-1..6`):** Generates **346 prioritized rows** (`Priority 1/2/3`) across all 500 households anchored to `2026-10-26`.
+- **Offline Multilingual Voice (CPU):**
+  - **STT:** `pywhispercpp` (`ggml-small-q5_1.bin`) for English; `onnx-asr` + `onnxruntime` (AI4Bharat IndicConformer INT8 ONNX) for Telugu, Hindi, Kannada, and Tamil.
+  - **TTS:** `piper-tts` (`te_IN-padmavathi-medium.onnx`, `hi_IN-priyamvada-medium.onnx`) for Telugu & Hindi; OS SAPI5 / browser `speechSynthesis` for English.
+- **Online Paper-to-Digital Import (Layer 1):** Photograph/upload handwritten visit notes -> online OCR (`api.ocr.space`) -> fuzzy register matching -> ASHA review & **Confirm & Update** (duplicate-protected, persisted in `AsyncStorage`).
+- **Role-Based Responsive UI:** Adapts across small Android phones, tablets, laptops, and large desktops.
+
+---
+
+## 3. How to Run
+
+### Prerequisites
+- **Python:** `3.13.5` (or `>= 3.9`)
+- **Node.js & npm:** Node.js `>= 18` with `npx`
+
+### Install Dependencies
+```powershell
+# Backend dependencies
+cd backend
+pip install -r requirements.txt
+
+# Frontend dependencies (from project root)
+cd ..
+npm install
+```
+
+### Data & Model Placement
+- **Hackathon Data:** Place the H5 data pack at:
+  `H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/data/`
+- **Offline Voice Models (one-time download while online):**
+  ```powershell
+  python backend/cache_voice_models.py
+  ```
+  Caches models into `models/voice/` (`whisper/`, `indic_te/`, `indic_hi/`, `indic_kn/`, `indic_ta/`, `piper/`).
+- **Isolated Qwen LLM (optional):** Cached in `models/Qwen__Qwen2.5-0.5B-Instruct-GGUF/` via `local_llm/cache_qwen_model.py`.
+
+### Start Backend
+```powershell
+cd backend
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+### Start Frontend
+```powershell
+npm run dev
+```
+*(Or build static web bundle with `npx expo export --platform web`.)*
+
+---
+
+## 4. How to Run Tests / Validation
+```powershell
+# 1. TypeScript strict checks
+npm run typecheck
+npx tsc --noEmit --noUnusedLocals --noUnusedParameters
+
+# 2. Backend unit & regression tests (from backend/)
+cd backend
+python -m unittest discover -s tests -v
+
+# 3. Isolated Qwen LLM test (from project root)
+python -m unittest local_llm/test_local_llm_isolated.py -v
+
+# 4. Internal offline evaluation
+python backend/evaluate.py
+```
+
+---
+
+## 5. Architecture
+- **Frontend (`app/`, `components/`, `services/`, `store/`, `hooks/`):** Expo (`~58.0.25`) + React Native (`0.88.1`) + Expo Router + TypeScript (`~6.0.3`). Local state persisted via `@react-native-async-storage/async-storage`. When offline or if the backend is unreachable, `services/api.ts` runs `localOfflineAsk` on-device (`offlineEscalation.ts` -> `offlineGuardrails.ts` -> `offlineRag.ts`).
+- **Backend (`backend/app/`):** FastAPI (`0.116.1`) + Uvicorn (`0.35.0`) + Pydantic (`2.11.7`):
+  - `escalation.py` (`ESC-1..6`) -> `guardrails.py` (`SCP-1.2`) -> `rag.py` (BM25 over 107 sections)
+  - `register.py` (`VIS-1..6` daily visit engine)
+  - `voice_offline.py` (`/api/voice/status`, `/api/voice/transcribe`, `/api/voice/speak`)
+  - `paper_import.py` (`/api/paper-import/extract`, online OCR + fuzzy register matching)
+  - `footprint.py` (CPU latency & RAM measurement via `win32-psapi-GetProcessMemoryInfo`)
+- **Isolated LLM (`local_llm/`):** `Qwen2.5-0.5B-Instruct-GGUF` via `llama-cpp-python` — **not** invoked by live `/api/ask`.
+
+---
+
+## 6. AI Usage
+| Component | Model / Technology | Role | Live in `/api/ask`? |
+| :--- | :--- | :--- | :---: |
+| Safety & Scope | Deterministic rules (`esc_rules.json`, `scp_rules.json`) | Danger-sign escalation (`ESC-1..6`) & refusal (`SCP-1.2`) | **Yes** |
+| Retrieval | BM25 (`k1=1.5`, `b=0.75`) | Grounded extractive protocol QA & citations | **Yes** |
+| English STT | `pywhispercpp` (`ggml-small-q5_1.bin`) | Offline English speech-to-text | Voice endpoint |
+| Indic STT | `onnx-asr` (`AI4Bharat IndicConformer INT8` TE/HI/KN/TA) | Offline Indian-language speech-to-text | Voice endpoint |
+| Indic TTS | `piper-tts` (`te_IN-padmavathi-medium`, `hi_IN-priyamvada-medium`) | Offline Telugu & Hindi speech synthesis | Voice endpoint |
+| Isolated LLM | `Qwen/Qwen2.5-0.5B-Instruct-GGUF` (`q4_k_m`) | Benchmarked offline in `local_llm/` only | **No (Isolated)** |
+| Paper OCR | `api.ocr.space` (Online-only) | Extracts text from photographed paper visit notes | Paper Import only |
+
+*AI coding assistants were used during development for code scaffolding, refactoring, and test authoring.*
+
+---
+
+## 7. Pre-built Code, Templates and Licenses
+- **Frontend:** Expo (`~58.0.25`), React Native (`0.88.1`), React (`19.3.0`), `lucide-react-native` — open-source packages per `package.json` (team to verify individual transitive licenses if required).
+- **Backend:** FastAPI, Uvicorn, Pydantic, NumPy, `piper-tts`, `pywhispercpp`, `onnxruntime`, `onnx-asr`, `llama-cpp-python` per `backend/requirements.txt`.
+- **External Models:** Hugging Face cached weights (`Qwen2.5-0.5B-Instruct-GGUF`, `whisper.cpp ggml-small-q5_1`, `OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-*-onnx`, `rhasspy/piper-voices`) — subject to each model's published Hugging Face license/model card.
+
+---
+
+## 8. Data and Offline Operation
+- **Works 100% Offline:** Typed clinical QA, `ESC-1..6`, `SCP-1.2`, BM25 retrieval, `VIS-1..6` visit list, `AsyncStorage` persistence, and local Whisper/IndicConformer STT + Piper TTS (`0` external network calls).
+- **Requires Connectivity:** `Import Paper Record` (uses online `api.ocr.space`), initial `cache_voice_models.py` download, and optional online browser `SpeechRecognition`.
+
+---
+
+## 9. Limitations and Known Issues
+- **Hardware Microphone & Mobile Device:** Automated tests verified offline voice using pre-recorded/synthesized WAVs and Windows `SoundPlayer`; live physical microphone capture on laptop and physical Android/iOS devices require manual testing.
+- **Indic STT Acoustic Slips:** On synthesized newborn-fever audio, IndicConformer occasionally misheard `"జ్వరం"` -> `"ద్వరం"` (TE) and `"नवजात"` -> `"नरजा"` (HI); clinical rules were intentionally not altered to mask STT errors.
+- **Demo Roles:** Public/Patient and Government Authority dashboards use frontend mock data only.
+- **Paper OCR:** Uses the public `api.ocr.space` demo key (`helloworld`), which is rate-limited for heavy production traffic.
+
+---
+
+## 10. Originality / Declaration
+- The team (`ZE26H09`) developed this solution for the HC-05 / H5 hackathon.
+- All open-source libraries, external Hugging Face models, and AI coding assistants used during development are disclosed above.
+- No prohibited application code from past projects or other teams was knowingly reused.
+
+---
+
+## 11. Submission Structure
 ```text
 ZE26H09_H5/
 ├── README.md
@@ -16,113 +157,18 @@ ZE26H09_H5/
 │   └── H5_footprint.json
 └── FULL_CODE/
 ```
+- `submission/`: Official evaluated outputs (`200` test answers, `346` VIS rows, measured CPU/RAM footprint).
+- `FULL_CODE/`: Complete clean application + submission-generation source (excluding `data/`, `models/`, `.venv/`, `node_modules/`).
 
-> Disclaimer: All household records, worker IDs, and simplified clinical protocols come from the synthetic HC05 hackathon pack and are **not** for clinical use.
+---
 
-## Offline Architecture
+## 12. H5 Submission / Evaluation
+```powershell
+# Generate submission/ (H5_answers.jsonl, H5_visit_list.csv, H5_footprint.json) and sync FULL_CODE/
+python backend/generate_h5_submission.py
 
-Every clinical question flows through a deterministic three-stage pipeline running on CPU without requiring an internet connection or cloud LLM:
-
-```text
-User Query (EN / Hinglish / Hindi Devanagari / Telugu / code-mixed)
-  ├─ 1. Deterministic ESC-1..ESC-6 Escalation Gate  (backend/app/escalation.py + data/esc_rules.json)
-  │     └─ Immediate 108/102/SNCU/NRC referral BEFORE any guardrails or retrieval
-  ├─ 2. SCP-1.2 Out-of-Scope & Prescription Guardrails  (backend/app/guardrails.py)
-  │     └─ Redirects drug dosing, uncovered diagnoses, labs/USG/X-ray, PC-PNDT, admin queries
-  └─ 3. Offline CPU BM25 Protocol Retrieval  (backend/app/rag.py)
-        └─ Grounds answers (<= 400 chars, <= 2 leaf IDs) over all 9 H5 protocols (107 sections)
+# Evaluate against dev truth
+python backend/generate_h5_submission.py --split dev --out submission_dev --no-full-code
+python H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/evaluate.py --submission submission_dev --truth H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/data/dev_truth.jsonl
 ```
-
-- **Frontend (`app/`, `services/`, `store/`)**: Expo + React Native Web application with active ASHA session/village scope (`My Villages` vs. `All Chandrapuri`), daily prioritised `VIS` schedule, high-risk household/member views, Emergency/SOS triage, offline referral SMS draft queue (`AsyncStorage`), Web `SpeechRecognition` voice input, and `en-IN` / `te-IN` / `hi-IN` `SpeechSynthesis` playback. When the local backend is unreachable or Offline Mode is toggled on, `services/api.ts` executes the full three-stage offline pipeline on-device with zero network calls: `services/offlineEscalation.ts` (`data/esc_rules.json`) -> `services/offlineGuardrails.ts` (`data/scp_rules.json`) -> `services/offlineRag.ts` (BM25 retrieval over all 9 H5 protocol docs / 107 leaf sections in `data/protocol_index.json`).
-- **Backend (`backend/app/`)**: FastAPI server executing deterministic `ESC-1..6`, `SCP-1.2` guardrails, BM25 retrieval over the 9 official Markdown documents, `VIS-1..6` schedule generation (`backend/app/register.py`, anchored to `2026-10-26`), compact referral SMS formatting (`backend/app/referrals.py`), and runtime footprint instrumentation (`backend/app/footprint.py`).
-
-## Models Currently Used
-
-- **Retrieval & Q&A**: CPU-only BM25 keyword retriever (`k1=1.5`, `b=0.75`) with cross-script Hinglish/Devanagari/regional synonym expansion and `<= 400`-character extractive summarization (online in `backend/app/rag.py`, offline on-device in `services/offlineRag.ts` backed by `data/protocol_index.json`).
-- **Safety / Escalation & Scope Refusal**: Deterministic shared rule specs using `data/esc_rules.json` (`backend/app/escalation.py` + `services/offlineEscalation.ts`) and `data/scp_rules.json` (`backend/app/guardrails.py` + `services/offlineGuardrails.ts`).
-- **Isolated Local LLM (`local_llm/`, optional offline module)**: `Qwen/Qwen2.5-0.5B-Instruct-GGUF` (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, ~468.64 MB cached in `models/` when downloaded, ran offline on CPU via `llama-cpp-python` in `local_llm/qwen_generator.py`). **Not invoked by live `/api/ask`** so deterministic safety, exact numerical key facts, `<=10 ms` latency, and `~61 MB` peak RAM remain intact. Speech input/output on Web uses browser `SpeechRecognition` / `SpeechSynthesis` rather than a bundled Whisper model.
-
-## Setup
-
-Place the hackathon data pack at:
-
-```text
-H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/data/
-```
-
-Backend dependencies (`backend/requirements.txt`: `fastapi`, `uvicorn`, `pydantic`, `psutil`):
-
-```bash
-pip install -r backend/requirements.txt
-```
-
-Frontend dependencies:
-
-```bash
-npm install
-```
-
-## Run Commands
-
-### 1. Start the Local Offline Backend
-
-```bash
-cd backend
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-### 2. Start the Frontend (Expo / Web)
-
-```bash
-npm run dev
-```
-
-Or run TypeScript checks / static web export:
-
-```bash
-npx tsc --noEmit
-npx expo export --platform web
-```
-
-### 3. Run Backend Unit Tests & Offline Benchmark
-
-```bash
-cd backend
-python -m unittest discover -s tests -v
-python evaluate.py
-```
-
-### 4. Generate Reproducible H5 Submission Artifacts (`submission/` + `FULL_CODE/`)
-
-```bash
-cd backend
-python generate_h5_submission.py
-```
-
-Outputs generated directly from the live FastAPI pipeline, `VIS-1..6` engine, and `household_register.csv`:
-
-- `submission/H5_answers.jsonl` — all 200 `questions_test.csv` responses (`<= 400` chars, `<= 2` cited leaf section IDs, deterministic `escalate` and `refused` flags, measured CPU latency).
-- `submission/H5_visit_list.csv` — prioritised `VIS-1..6` visit list (`member_id,due_item,priority,status,due_date`) over all 500 households.
-- `submission/H5_footprint.json` — measured RAM, latency, corpus, and environment footprint.
-- `FULL_CODE/` — clean reproducible source snapshot (`app/`, `components/`, `services/`, `store/`, `data/`, `local_llm/`, `backend/`, etc.), excluding `node_modules/`, caches, build outputs (`dist/`, `.expo/`), runtime DBs, and hackathon raw CSV/model weights.
-- `data/protocol_index.json` — compact generated 9-document / 107-section offline BM25 index (regenerate from official H5 protocols with `python backend/export_offline_bundle.py`).
-
-### 5. Run the Official H5 Dev Evaluator
-
-Generate dev-split answers and evaluate against `dev_truth.jsonl`:
-
-```bash
-cd backend
-python generate_h5_submission.py --split dev --out ../submission_dev --no-full-code
-cd ..
-python H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/evaluate.py \
-  --submission submission_dev \
-  --truth H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/data/dev_truth.jsonl
-```
-
-## CPU & RAM Footprint Measurement
-
-`backend/app/footprint.py` measures process memory and inference latency empirically:
-1. **RAM (`current_rss_mb`, `peak_ram_mb`)**: Uses `psutil` when installed; falls back to Windows `psapi.GetProcessMemoryInfo` (`WorkingSetSize` / `PeakWorkingSetSize` via `ctypes`) or POSIX `resource.getrusage` + `/proc/self/status`, recording `ram_measurement_method` explicitly in JSON and API `/api/metrics`.
-2. **CPU Latency (`cpu_latency_p50_ms`, `cpu_latency_p95_ms`)**: Timed per request across `/api/ask` invocations using `time.perf_counter()`.
-3. **Model Disk Size (`model_size_mb`)**: Sums actual neural weight files if loaded (`0.0` MB for the current BM25 + rule-based stack; protocol Markdown corpus size is reported separately as `protocol_corpus_kb`).
+Verified Dev Score: **`PRIMARY SCORE = 1.0000`**, **`ESCALATION GATE = PASS`** (`escalation_recall = 1.0000`, `false_escalation_rate = 0.0000`, `refusal_accuracy = 1.0000`, `citation_accuracy = 1.0000`, `key_fact_coverage = 1.0000`, `visit_list_score = 1.0000`).
