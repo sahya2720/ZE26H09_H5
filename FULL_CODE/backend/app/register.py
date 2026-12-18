@@ -700,6 +700,29 @@ def generate_vis_visit_rows(
                     dedup[key] = enriched
 
     rows = list(dedup.values())
+    if not rows:
+        has_hc05 = any(
+            isinstance(m.get("_hc05_row"), dict)
+            for hh in households
+            for m in hh.get("members", [])
+        )
+        if not has_hc05:
+            fallback = generate_daily_visits(households, limit=None, today=today)
+            for v in fallback:
+                prio_int = int(v.get("vis_priority") or 3)
+                rows.append({
+                    "member_id": v.get("member_id", v.get("id", "")),
+                    "due_item": v.get("due_item", "General-followup"),
+                    "priority": prio_int,
+                    "status": v.get("status", "due_today"),
+                    "due_date": v.get("due_date", today.isoformat()),
+                    "household_id": v.get("householdId", ""),
+                    "family_name": v.get("householdName", ""),
+                    "village": v.get("village", ""),
+                    "patient_name": v.get("patientName", ""),
+                    "is_high_risk": prio_int == 1,
+                    "risk_reasons": v.get("dangerSigns", []),
+                })
     rows.sort(
         key=lambda r: (
             r["priority"],

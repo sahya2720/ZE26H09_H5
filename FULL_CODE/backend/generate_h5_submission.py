@@ -29,6 +29,7 @@ def _find_h5_pack_dir(start_dir: Path) -> Path:
         for rel in (
             Path("H5_Frontline_Health_Worker_Companion") / "H5_Frontline_Health_Worker_Companion",
             Path("H5_Frontline_Health_Worker_Companion"),
+            Path("submission") / "H5_Frontline_Health_Worker_Companion",
         ):
             cand = base / rel
             if (cand / "data").is_dir():

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import re
 import statistics
 import sys
@@ -58,11 +59,34 @@ REFUSAL_CASES = [
 PROTOCOL_QA_CASES = [
     ("How many ANC checkups are needed during pregnancy?", "ANC"),
     ("Which vaccines are given at 6 weeks and 9 months?", "IMM"),
-    ("How to prepare ORS and give zinc for diarrhoea?", "CHD"),
-    ("What to do when child weight is below -2 SD?", "NUT"),
+    ("How to prepare ORS and give zinc for diarrhoea?", "ORS"),
+    ("What to do when child weight is below -2 SD?", "MAL"),
     ("At what BP reading should I refer a patient to PHC?", "NCD"),
     ("garbhavati ko IFA aur calcium tablet kab deni chahiye?", "ANC"),
-    ("bacche ko bukhar mein paracetamol aur malaria test kab karein?", "CHD"),
+    ("bacche ko bukhar mein paracetamol aur malaria test kab karein?", "FEV"),
+]
+
+REGRESSION_QA_CASES = [
+    # ORS & Diarrhoea
+    ("How to prepare ORS packet and give zinc?", "ORS"),
+    ("dast aur diarrhoea mein bacche ko ORS kaise pilayein?", "ORS"),
+    # Child nutrition & malnutrition
+    ("When to refer a child with SAM or MUAC below 11.5 cm?", "MAL"),
+    ("bacche ka wazan kam hai, growth chart mein -2 SD se neeche hai", "MAL"),
+    # Fever & malaria
+    ("When to do malaria RDT and give paracetamol for fever?", "FEV"),
+    ("bukhar mein paracetamol aur tepid sponging kaise karein?", "FEV"),
+    # Immunisation & missed doses
+    ("When is Hepatitis B birth dose and BCG given?", "IMM"),
+    ("9 mahine pe kaunse teeke lagte hain?", "IMM"),
+    # Pregnancy & ANC
+    ("When should pregnant woman start IFA and calcium tablets?", "ANC"),
+    ("garbhavati mahila ko TT ya Td injection kab lagta hai?", "ANC"),
+    # Delivery & newborn care
+    ("What are maternal danger signs after delivery?", "DNG"),
+    ("navjat shishu mein khatre ke lakshan kya hain?", "DNG"),
+    # NCD
+    ("What is the normal blood pressure and diabetes screening cutoff?", "NCD"),
 ]
 
 
@@ -114,7 +138,67 @@ def write_h5_visit_list_csv(output_path: Path, households: Optional[List[dict]] 
     return output_path
 
 
-def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
+def evaluate_test_dataset(questions_csv: Optional[Path], answers_jsonl: Path) -> None:
+    """Evaluate generated H5_answers.jsonl against questions_test.csv."""
+    expected_ids: Optional[List[str]] = None
+    if questions_csv is not None and questions_csv.exists():
+        with open(questions_csv, encoding="utf-8-sig", newline="") as f:
+            expected_ids = [r["question_id"].strip() for r in csv.DictReader(f)]
+
+    records: List[dict] = []
+    invalid_lines = 0
+    with open(answers_jsonl, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                invalid_lines += 1
+
+    by_id = {r.get("question_id"): r for r in records if isinstance(r, dict) and r.get("question_id")}
+    missing_ids = [qid for qid in (expected_ids or []) if qid not in by_id]
+
+    invalid_answers = 0
+    escalated_count = 0
+    refused_count = 0
+    grounded_count = 0
+    latencies: List[float] = []
+
+    for r in records:
+        ans = r.get("answer_text")
+        cites = r.get("cited_section_ids")
+        if not isinstance(ans, str) or not ans.strip() or not isinstance(cites, list):
+            invalid_answers += 1
+        if r.get("escalate") is True:
+            escalated_count += 1
+        if r.get("refused") is True:
+            refused_count += 1
+        if isinstance(cites, list) and len(cites) > 0:
+            grounded_count += 1
+        if isinstance(r.get("latency_ms"), (int, float)):
+            latencies.append(float(r["latency_ms"]))
+
+    total = len(expected_ids) if expected_ids is not None else len(records)
+    successful = len(records) - invalid_answers
+    p50 = statistics.median(latencies) if latencies else 0.0
+    p95 = sorted(latencies)[max(0, int(len(latencies) * 0.95) - 1)] if latencies else 0.0
+
+    print("\n=== Hackathon Test Dataset Evaluation (H5_answers.jsonl) ===")
+    print(f"Total Questions     : {total}")
+    print(f"Processed / Valid   : {len(records)} / {successful} (invalid_json={invalid_lines}, invalid_answers={invalid_answers}, missing={len(missing_ids)})")
+    print(f"Escalated           : {escalated_count}/{len(records)}")
+    print(f"Refused (Out-of-Scp): {refused_count}/{len(records)}")
+    print(f"With Citations      : {grounded_count}/{len(records)}")
+    print(f"Test Latency p50/p95: {p50:.3f} ms / {p95:.3f} ms")
+
+
+def run_evaluation(
+    visit_csv_out: Optional[Path] = None,
+    questions_csv: Optional[Path] = None,
+    answers_jsonl: Optional[Path] = None,
+) -> int:
     t_start = time.perf_counter()
     rag = OfflineProtocolRAG()
     households = load_or_create_register()
@@ -160,6 +244,17 @@ def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
         else:
             print(f"[FAIL QA] Query='{q}' got={top_id} expected={expected_prefix}")
 
+    # 3b. Regression QA benchmark
+    reg_passed = 0
+    for q, expected_prefix in REGRESSION_QA_CASES:
+        res = rag.answer(q)
+        hits = rag.retrieve(q, top_k=1)
+        top_id = hits[0].chunk.doc_id if hits else ""
+        if not res.out_of_scope and res.citations and top_id.startswith(expected_prefix):
+            reg_passed += 1
+        else:
+            print(f"[FAIL REG] Query='{q}' got={top_id} expected={expected_prefix}")
+
     hc05_dir = find_hc05_data_dir()
     vis_metrics = verify_hc05_vis_list(vis_rows, hc05_dir) if hc05_dir is not None else None
     if visit_csv_out is not None:
@@ -178,6 +273,7 @@ def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
     print(f"Escalation Recall : {esc_passed}/{len(ESCALATION_CASES)} ({esc_passed/len(ESCALATION_CASES)*100:.1f}%)")
     print(f"Out-of-Scope Refusal: {ref_passed}/{len(REFUSAL_CASES)} ({ref_passed/len(REFUSAL_CASES)*100:.1f}%)")
     print(f"Protocol QA Grounded: {qa_passed}/{len(PROTOCOL_QA_CASES)} ({qa_passed/len(PROTOCOL_QA_CASES)*100:.1f}%)")
+    print(f"Regression QA       : {reg_passed}/{len(REGRESSION_QA_CASES)} ({reg_passed/len(REGRESSION_QA_CASES)*100:.1f}%)")
     print(f"500-Family Register : {len(households)} households, {len(visits)} prioritised daily visits ({len(vis_rows)} total VIS rows)")
     if vis_metrics is not None:
         vf1, pacc, vis_score, n_truth, n_pred = vis_metrics
@@ -189,6 +285,9 @@ def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
     print(f"RSS / Peak RAM      : {rss_str} / {peak_str} ({mem_method})")
     print(f"Protocol Corpus Size: {corpus_kb:.2f} KB")
 
+    if answers_jsonl is not None and answers_jsonl.exists():
+        evaluate_test_dataset(questions_csv, answers_jsonl)
+
     if esc_passed != len(ESCALATION_CASES):
         return 1
     return 0
@@ -197,8 +296,14 @@ def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Swasthya Saathi offline evaluation & H5_visit_list.csv generator.")
     ap.add_argument("--visit-csv", type=Path, default=None, help="Optional path to write H5_visit_list.csv.")
+    ap.add_argument("--questions-csv", type=Path, default=None, help="Optional path to questions_test.csv.")
+    ap.add_argument("--answers-jsonl", type=Path, default=None, help="Optional path to H5_answers.jsonl.")
     args = ap.parse_args()
-    return run_evaluation(visit_csv_out=args.visit_csv)
+    return run_evaluation(
+        visit_csv_out=args.visit_csv,
+        questions_csv=args.questions_csv,
+        answers_jsonl=args.answers_jsonl,
+    )
 
 
 if __name__ == "__main__":

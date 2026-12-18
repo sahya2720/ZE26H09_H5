@@ -39,4 +39,3 @@ __pycache__/
 *.py[cod]
 .venv/
 models/
-backend/data/
