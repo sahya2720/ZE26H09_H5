@@ -49,8 +49,8 @@ npm install
 ```
 
 ### Data & Model Placement
-- **Hackathon Data:** Place the H5 data pack at:
-  `H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/data/`
+- **Hackathon Data:** Located at:
+  `submission/H5_Frontline_Health_Worker_Companion/data/` (containing `households.csv`, `household_register.csv`, `questions_test.csv`, `protocols/`, etc.)
 - **Offline Voice Models (one-time download while online):**
   ```powershell
   python backend/cache_voice_models.py

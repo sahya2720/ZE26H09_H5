@@ -4,13 +4,13 @@
   ],
   "neural_llm_in_live_path": false,
   "model_size_mb": 0.0,
-  "peak_ram_mb": 60.74,
-  "current_rss_mb": 60.74,
+  "peak_ram_mb": 60.23,
+  "current_rss_mb": 60.23,
   "ram_measurement_method": "psutil",
-  "median_latency_ms_cpu": 1.19,
-  "cpu_latency_p50_ms": 1.19,
-  "cpu_latency_p95_ms": 2.16,
-  "cold_init_ms": 8.26,
+  "median_latency_ms_cpu": 1.135,
+  "cpu_latency_p50_ms": 1.135,
+  "cpu_latency_p95_ms": 1.96,
+  "cold_init_ms": 7.38,
   "offline": true,
   "protocol_chunks": 12,
   "protocol_corpus_kb": 10.32,
@@ -24,5 +24,5 @@
     "processor": "Intel64 Family 6 Model 186 Stepping 3, GenuineIntel",
     "cpu_count": 12
   },
-  "timestamp_utc": "2026-12-18T16:38:50.481672+00:00"
+  "timestamp_utc": "2026-12-18T17:11:37.472871+00:00"
 }

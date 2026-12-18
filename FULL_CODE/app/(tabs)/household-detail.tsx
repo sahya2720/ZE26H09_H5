@@ -41,7 +41,7 @@ function MemberRecordRow({ label, value, icon }: MemberRowProps) {
 
 export default function HouseholdDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { households, visits, toggleVisitCompleted } = useAppStore();
+  const { households, visits, referrals, toggleVisitCompleted } = useAppStore();
   const household = resolveHouseholdById(households, Array.isArray(id) ? id[0] : id);
 
   if (!household) {
@@ -55,6 +55,7 @@ export default function HouseholdDetailScreen() {
   }
 
   const relatedVisits = visits.filter((v) => v.householdId === household.id);
+  const relatedReferrals = referrals.filter((r) => r.householdId === household.id);
   const memberRisks = household.members.flatMap((m) =>
     m.riskReason ? [`${m.name}: ${m.riskReason}`] : []
   );
@@ -131,6 +132,28 @@ export default function HouseholdDetailScreen() {
               ))}
             </View>
           </View>
+        )}
+
+        <View style={styles.sectionWrap}>
+          <SectionTitle>Referrals ({relatedReferrals.length})</SectionTitle>
+        </View>
+        {relatedReferrals.length === 0 ? (
+          <Card style={{ marginHorizontal: spacing.lg, marginBottom: spacing.sm }}>
+            <Text style={styles.memberMeta}>No referrals recorded for this household.</Text>
+          </Card>
+        ) : (
+          relatedReferrals.map((r) => (
+            <Card key={r.id} style={{ marginHorizontal: spacing.lg, marginBottom: spacing.sm }}>
+              <View style={styles.memberTitleRow}>
+                <Text style={styles.memberName}>{r.patientName}</Text>
+                <Text style={styles.memberMeta}>{r.status.toUpperCase()}</Text>
+              </View>
+              <Text style={styles.memberMeta}>
+                {r.reason} · {r.village} · {r.createdAt}
+              </Text>
+              {r.notes ? <Text style={styles.memberMeta}>{r.notes}</Text> : null}
+            </Card>
+          ))
         )}
 
         <View style={styles.sectionWrap}>

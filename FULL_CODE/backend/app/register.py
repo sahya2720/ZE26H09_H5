@@ -98,6 +98,7 @@ def find_hc05_data_dir(hint_dir: Optional[Path] = None) -> Optional[Path]:
     for parent in list(here.parents)[:5]:
         candidates.append(parent / "H5_Frontline_Health_Worker_Companion" / "H5_Frontline_Health_Worker_Companion" / "data")
         candidates.append(parent / "H5_Frontline_Health_Worker_Companion" / "data")
+        candidates.append(parent / "submission" / "H5_Frontline_Health_Worker_Companion" / "data")
         candidates.append(parent / "data")
     for cand in candidates:
         if (cand / "household_register.csv").exists():

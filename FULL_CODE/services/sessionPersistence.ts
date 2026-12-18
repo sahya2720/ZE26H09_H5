@@ -125,6 +125,10 @@ export function scopeHouseholdsForWorker(
   areaScope: AreaScope
 ): Household[] {
   if (areaScope === 'all_chandrapuri') return households;
+  const hasOverlap = households.some((h) =>
+    h.ashaId ? h.ashaId === activeAsha.id : activeAsha.villages.includes(h.village)
+  );
+  if (!hasOverlap) return households;
   return households.filter((h) =>
     h.ashaId ? h.ashaId === activeAsha.id : activeAsha.villages.includes(h.village)
   );
@@ -136,6 +140,8 @@ export function scopeVisitsForWorker(
   areaScope: AreaScope
 ): Visit[] {
   if (areaScope === 'all_chandrapuri') return visits;
+  const hasOverlap = visits.some((v) => activeAsha.villages.includes(v.village));
+  if (!hasOverlap) return visits;
   return visits.filter((v) => activeAsha.villages.includes(v.village));
 }
 
@@ -145,6 +151,8 @@ export function scopeReferralsForWorker(
   areaScope: AreaScope
 ): Referral[] {
   if (areaScope === 'all_chandrapuri') return referrals;
+  const hasOverlap = referrals.some((r) => activeAsha.villages.includes(r.village));
+  if (!hasOverlap) return referrals;
   return referrals.filter((r) => activeAsha.villages.includes(r.village));
 }
 
